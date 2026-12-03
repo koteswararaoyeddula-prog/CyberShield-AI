@@ -1,0 +1,228 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>CyberShield AI | URL Security Scanner</title>
+    <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+
+<header class="topbar">
+    <div class="brand">
+        <span class="shield">🛡️</span>
+        <div>
+            <h1>CyberShield AI</h1>
+            <p>Intelligent URL Risk Analyzer</p>
+        </div>
+    </div>
+    <span class="status"><span></span> SYSTEM ONLINE</span>
+</header>
+
+<main class="container">
+
+    <section class="hero">
+        <p class="eyebrow">CYBERSECURITY INTELLIGENCE</p>
+        <h2>Protect yourself from suspicious links.</h2>
+        <p>Analyze a URL and inspect potential phishing indicators.</p>
+    </section>
+
+    <section class="scanner panel">
+        <h3>URL Security Scanner</h3>
+        <form id="scanForm">
+            <label for="urlInput">Website URL</label>
+            <div class="input-row">
+                <input
+                    id="urlInput"
+                    type="text"
+                    placeholder="https://example.com"
+                    maxlength="2048"
+                    required
+                >
+                <button id="scanButton" type="submit">Analyze URL</button>
+            </div>
+        </form>
+        <p class="hint">We analyze the URL text only. We do not visit the website.</p>
+        <div id="message" role="status"></div>
+    </section>
+
+    <section id="result" class="panel result hidden">
+        <div class="result-heading">
+            <div>
+                <p class="eyebrow">SCAN RESULT</p>
+                <h3>Security Assessment</h3>
+            </div>
+            <span id="riskBadge" class="risk-badge">LOW</span>
+        </div>
+
+        <div class="score-area">
+            <div class="score-circle">
+                <strong id="score">0</strong>
+                <span>/ 100</span>
+            </div>
+            <div>
+                <h3 id="riskTitle">Low Risk</h3>
+                <p id="recommendation"></p>
+            </div>
+        </div>
+
+        <h4>Detected Indicators</h4>
+        <ul id="reasons"></ul>
+        <p class="scanned-time" id="scannedAt"></p>
+    </section>
+
+    <section class="panel history-panel">
+        <div class="section-heading">
+            <div>
+                <p class="eyebrow">RECENT ACTIVITY</p>
+                <h3>Scan History</h3>
+            </div>
+            <a class="export-link" href="/api/export">Download CSV</a>
+        </div>
+
+        <div class="table-wrap">
+            <table>
+                <thead>
+                    <tr>
+                        <th>URL</th>
+                        <th>Score</th>
+                        <th>Risk</th>
+                        <th>Time (IST)</th>
+                    </tr>
+                </thead>
+                <tbody id="historyBody">
+                    <tr><td colspan="4">Loading history...</td></tr>
+                </tbody>
+            </table>
+        </div>
+    </section>
+
+    <section class="notice">
+        <strong>Important:</strong>
+        This is an educational URL risk assessment tool.
+        A low score does not guarantee that a website is safe.
+        Do not enter passwords or financial details on untrusted websites.
+    </section>
+
+</main>
+
+<footer>
+    CyberShield AI · Educational Cybersecurity Project
+</footer>
+
+<script>
+const form = document.getElementById("scanForm");
+const input = document.getElementById("urlInput");
+const button = document.getElementById("scanButton");
+const message = document.getElementById("message");
+const resultBox = document.getElementById("result");
+
+form.addEventListener("submit", async function(event) {
+    event.preventDefault();
+
+    const url = input.value.trim();
+    if (!url) return;
+
+    button.disabled = true;
+    button.textContent = "Analyzing...";
+    message.textContent = "";
+    resultBox.classList.add("hidden");
+
+    try {
+        const response = await fetch("/api/analyze", {
+            method: "POST",
+            headers: {"Content-Type": "application/json"},
+            body: JSON.stringify({url})
+        });
+
+        const data = await response.json();
+
+        if (!response.ok) {
+            throw new Error(data.error || "Analysis failed");
+        }
+
+        showResult(data);
+        await loadHistory();
+
+    } catch (error) {
+        message.textContent = error.message;
+        message.className = "error-message";
+    } finally {
+        button.disabled = false;
+        button.textContent = "Analyze URL";
+    }
+});
+
+function showResult(data) {
+    resultBox.classList.remove("hidden");
+
+    document.getElementById("score").textContent = data.risk_score;
+    document.getElementById("riskTitle").textContent =
+        data.risk_level + " Risk";
+    document.getElementById("recommendation").textContent =
+        data.recommendation;
+
+    const badge = document.getElementById("riskBadge");
+    badge.textContent = data.risk_level.toUpperCase();
+    badge.className = "risk-badge " + data.risk_level.toLowerCase();
+
+    const list = document.getElementById("reasons");
+    list.replaceChildren();
+
+    data.reasons.forEach(item => {
+        const li = document.createElement("li");
+        li.textContent = item.message;
+        list.appendChild(li);
+    });
+
+    document.getElementById("scannedAt").textContent =
+        "Scanned at (IST): " + data.scanned_at;
+
+    resultBox.scrollIntoView({behavior: "smooth", block: "start"});
+}
+
+async function loadHistory() {
+    const body = document.getElementById("historyBody");
+
+    try {
+        const response = await fetch("/api/history");
+        const records = await response.json();
+
+        body.replaceChildren();
+
+        if (!records.length) {
+            const row = body.insertRow();
+            const cell = row.insertCell();
+            cell.colSpan = 4;
+            cell.textContent = "No scans yet";
+            return;
+        }
+
+        records.forEach(record => {
+            const row = body.insertRow();
+
+            const urlCell = row.insertCell();
+            urlCell.textContent = record.url;
+
+            const scoreCell = row.insertCell();
+            scoreCell.textContent = record.risk_score;
+
+            const riskCell = row.insertCell();
+            riskCell.textContent = record.risk_level;
+
+            const timeCell = row.insertCell();
+            timeCell.textContent = record.scanned_at;
+        });
+
+    } catch (error) {
+        body.textContent = "Unable to load history";
+    }
+}
+
+loadHistory();
+</script>
+
+</body>
+  </html>
+  
